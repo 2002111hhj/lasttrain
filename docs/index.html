@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last Train — On-chain Timetable Optimizer</title>
+<style>
+  :root{
+    --accent:#1d4ed8;
+    --panel:#f6f7f9;
+    --border:#e3e6ea;
+    --ink:#14171c;
+    --muted:#5c6470;
+    --red:#b91c1c;
+    --amber:#f5c76a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:#fff;color:var(--ink);font-size:16px;line-height:1.45;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 18px}
+  /* top bar */
+  .topbar{
+    position:sticky;top:0;z-index:50;
+    background:#fff;border-bottom:1px solid var(--border);
+  }
+  .topbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:14px;height:60px;flex-wrap:wrap}
+  .wordmark{font-size:20px;font-weight:700;letter-spacing:-.01em}
+  .topright{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .pill{
+    display:inline-block;padding:6px 12px;border-radius:999px;
+    font-size:14px;background:var(--panel);border:1px solid var(--border);color:var(--muted);
+    white-space:nowrap;
+  }
+  .pill.live{background:#eaf0fd;border-color:#c7d6f7;color:var(--accent)}
+  .toplink{font-size:15px;color:var(--accent);white-space:nowrap}
+  /* hero */
+  header.hero{padding:34px 0 8px}
+  h1{
+    font-size:40px;line-height:1.12;font-weight:750;letter-spacing:-.02em;
+    margin:0 0 12px;max-width:20ch;
+  }
+  .subline{font-size:18px;color:var(--muted);max-width:62ch;margin:0 0 22px}
+  /* scenario selector */
+  .scenarios{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:26px}
+  .scen-btn{
+    font:inherit;font-size:15px;padding:10px 16px;border-radius:10px;
+    background:#fff;border:1px solid var(--border);color:var(--ink);cursor:pointer;
+    transition:background .12s,border-color .12s,color .12s;
+  }
+  .scen-btn:hover{border-color:#c9ced6}
+  .scen-btn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .scen-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  /* hero numbers */
+  .hero-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:6px 0 30px}
+  .num-panel{
+    background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px 18px;
+  }
+  .num-panel .big{font-size:48px;font-weight:700;letter-spacing:-.02em;line-height:1.05}
+  .num-panel .big .arrow{color:var(--muted);font-weight:400;font-size:34px;margin:0 6px;vertical-align:2px}
+  .num-panel .big .after{color:var(--accent)}
+  .num-panel .cap{font-size:14px;color:var(--muted);margin-top:6px}
+  /* grids */
+  .grids{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:30px}
+  .grid-card{
+    background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;
+    min-width:0;
+  }
+  .grid-card h3{font-size:20px;font-weight:650;margin:0 0 4px}
+  .grid-sub{font-size:14px;color:var(--muted);margin:0 0 12px;min-height:18px}
+  .occ-grid{display:grid;gap:4px;min-width:0}
+  .occ-grid .cell{
+    font-size:14px;border-radius:6px;min-height:38px;display:flex;align-items:center;justify-content:center;
+    text-align:center;padding:3px 4px;word-break:break-word;line-height:1.15;
+    border:1px solid transparent;
+  }
+  .occ-grid .rowhead{
+    font-size:14px;color:var(--muted);display:flex;align-items:center;padding-right:6px;
+    min-width:0;overflow-wrap:anywhere;
+  }
+  .occ-grid .colhead{
+    font-size:14px;color:var(--muted);text-align:center;padding-bottom:2px;
+  }
+  .cell.empty{background:#fff;border-color:var(--border)}
+  .cell.train{background:#eaf0fd;border-color:#c7d6f7;color:var(--accent);font-weight:600}
+  .cell.closed{
+    background:repeating-linear-gradient(45deg,#fbe9c8,#fbe9c8 6px,#f6dca6 6px,#f6dca6 12px);
+    border-color:#eccf92;color:#7a5a13;font-size:14px;
+  }
+  .grid-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:14px}
+  .cancelled{color:var(--red);font-weight:600}
+  .cancelled.none{color:var(--muted);font-weight:500}
+  .meta-line{color:var(--muted)}
+  /* why */
+  .why{
+    background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:22px;
+  }
+  .why h2{font-size:20px;margin:0 0 8px;font-weight:650}
+  .why p{margin:0 0 8px;font-size:16px}
+  .why .objective{font-size:14px;color:var(--muted);margin:0 0 6px}
+  .why .changes{margin:0 0 10px;padding-left:22px;font-size:16px}
+  .why .changes li{margin:2px 0}
+  /* run it */
+  .run{
+    background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:26px;
+  }
+  .run h2{font-size:20px;margin:0 0 10px;font-weight:650}
+  .run .cmdhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+  .run .cmdhead span{font-size:14px;color:var(--muted)}
+  .copy-btn{
+    font:inherit;font-size:14px;padding:7px 14px;border-radius:8px;background:#fff;
+    border:1px solid var(--border);color:var(--ink);cursor:pointer;
+  }
+  .copy-btn:hover{border-color:#c9ced6}
+  .copy-btn.ok{color:var(--accent);border-color:#c7d6f7;background:#eaf0fd}
+  pre{
+    margin:0;padding:14px;background:#fff;border:1px solid var(--border);border-radius:10px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;line-height:1.5;
+    overflow-x:auto;white-space:pre;
+  }
+  /* footer */
+  footer{border-top:1px solid var(--border);padding:22px 0 40px;color:var(--muted);font-size:14px}
+  footer p{margin:0 0 10px;max-width:75ch}
+  footer .flinks{display:flex;gap:18px;flex-wrap:wrap}
+  @media (max-width:820px){
+    .grids{grid-template-columns:1fr}
+    .hero-nums{grid-template-columns:1fr}
+    h1{font-size:32px}
+  }
+  @media (max-width:480px){
+    .num-panel .big{font-size:38px}
+    .num-panel .big .arrow{font-size:26px}
+    .grid-scroll{overflow-x:auto}
+    .occ-grid{min-width:640px}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="wrap">
+    <div class="wordmark">Last Train</div>
+    <div class="topright">
+      <span class="pill" id="statusPill">Snapshot · 2026-12-12</span>
+      <a class="toplink" href="https://onyx.testnets.gno.land/r/g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0/lasttrain/v2/v2" target="_blank" rel="noopener">Realm on Onyx</a>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="hero">
+    <h1>Close a track. The chain re-plans the timetable.</h1>
+    <p class="subline">Every published itinerary assignment is searched on-chain. The stored result is the best among the published itineraries: most service weight, then least delay.</p>
+    <div class="scenarios" id="scenarios"></div>
+    <div class="hero-nums" id="heroNums"></div>
+    <div class="grids" id="grids"></div>
+    <div class="why" id="why"></div>
+    <div class="run">
+      <h2>Run it yourself</h2>
+      <div class="cmdhead">
+        <span>Reproduce the Morning Junction closure on onyx-1</span>
+        <button class="copy-btn" id="copyBtn" type="button">Copy commands</button>
+      </div>
+      <pre id="cmds"></pre>
+    </div>
+  </header>
+  <footer>
+    <p>Best among the published itineraries — not a full network optimizer. Scenarios are fictional dispatch exercises; every result above is a real Onyx testnet transaction.</p>
+    <div class="flinks">
+      <a href="https://github.com/2002111hhj/lasttrain" target="_blank" rel="noopener">GitHub repo</a>
+      <a href="https://onyx.testnets.gno.land/r/g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0/lasttrain/v2/v2" target="_blank" rel="noopener">Realm board</a>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var SNAPSHOT = [
+    "S|1|Morning Junction|North Bridge|Harbor Tunnel|g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0",
+    "T|1|0|IC 101|30|1|0:1,1:2|0:2,1:3|0:3,1:4",
+    "T|1|1|RE 204|18|3|1:3,0:4|1:4,0:5|-",
+    "T|1|2|IC 305|26|3|0:3,1:4|0:5,1:6|0:6,1:7",
+    "T|1|3|RB 412|12|5|1:5,0:6|1:6,0:7|-",
+    "T|1|4|IC 507|24|5|0:5,1:6|0:7,1:8|-",
+    "T|1|5|RE 618|15|7|1:7,0:8|1:8,0:9|-",
+    "R|1|1|baseline|-1|-1|-1|125|0|3|0,0,0,0,0,0",
+    "R|2|1|closure|0|3|4|107|4|6|0,-1,1,0,1,0",
+    "S|2|Single Track|Single Track East|Station Throat|g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0",
+    "T|2|0|Local A|10|1|0:1,1:2|-|-",
+    "T|2|1|Express B|30|1|0:1,1:2|0:2,1:3|-",
+    "T|2|2|Local C|12|2|0:2,1:3|-|-",
+    "R|3|2|baseline|-1|-1|-1|42|0|3|-1,0,0",
+    "R|4|2|closure|0|1|1|30|1|1|-1,1,-1",
+    "S|3|Late Service|River Viaduct|Depot Lead|g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0",
+    "T|3|0|T 21|20|2|0:2,1:3|0:4,1:5|-",
+    "T|3|1|T 22|20|2|0:2,1:3|0:3,1:4|-",
+    "T|3|2|T 23|20|5|0:5,1:6|0:6,1:7|-",
+    "R|5|3|baseline|-1|-1|-1|60|1|3|0,1,0",
+    "R|6|3|closure|0|2|2|60|3|3|1,1,0"
+  ].join("\n");
+
+
+  var SLOTS = 12;
+
+function closureCaption(scn, run) {
+  if (!run || run.segment < 0) return "No closure run yet";
+  var segmentName = run.segment === 0 ? scn.segA : scn.segB;
+  var startHour = 6 + run.from;
+  var endHour = 7 + run.to;
+  var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+  return segmentName + " closed " + pad(startHour) + ":00-" + pad(endHour) + ":00";
+}
+
+function changeListHTML(scn, base, clo) {
+  if (!scn || !base || !clo || !scn.trains) return "<li>No changes</li>";
+  var items = [];
+  var i, j, t, br, cr, bi, ci;
+  for (i = 0; i < scn.trains.length; i++) {
+    t = scn.trains[i];
+    br = -1;
+    cr = -1;
+    for (j = 0; j < base.choices.length; j++) {
+      if (base.choices[j] !== -1 && j === i) { br = base.choices[j]; }
+    }
+    for (j = 0; j < clo.choices.length; j++) {
+      if (clo.choices[j] !== -1 && j === i) { cr = clo.choices[j]; }
+    }
+    if (br !== -1 && cr === -1) {
+      items.push("<b>" + esc(t.label) + "</b> cancelled");
+    } else if (br === -1 && cr !== -1) {
+      items.push("<b>" + esc(t.label) + "</b> restored");
+    } else if (br !== -1 && cr !== -1 && br !== cr) {
+      items.push("<b>" + esc(t.label) + "</b> shifted to itinerary " + (cr + 1));
+    }
+  }
+  if (items.length === 0) return "<li>No changes</li>";
+  return items.map(function (s) { return "<li>" + s + "</li>"; }).join("");
+}
+
+function firstFitWeight(scn, closureRun) {
+  if (!scn || !scn.trains) return 0;
+  var taken = {};
+  var total = 0;
+  var i, j, k, t, itin, parsed, ok, slot, key;
+  for (i = 0; i < scn.trains.length; i++) {
+    t = scn.trains[i];
+    var assigned = -1;
+    var assignedSlots = null;
+    for (j = 0; j < t.itins.length; j++) {
+      itin = t.itins[j];
+      if (itin === "-" || itin === null) continue;
+      parsed = parseItin(itin);
+      if (!parsed) continue;
+      ok = true;
+      for (k = 0; k < parsed.length; k++) {
+        slot = parsed[k];
+        if (closureRun && closureRun.segment >= 0 &&
+            slot.seg === closureRun.segment &&
+            slot.slot >= closureRun.from && slot.slot <= closureRun.to) {
+          ok = false;
+          break;
+        }
+        key = slot.seg + ":" + slot.slot;
+        if (taken[key]) { ok = false; break; }
+      }
+      if (ok) {
+        assigned = j;
+        assignedSlots = parsed;
+        break;
+      }
+    }
+    if (assigned !== -1) {
+      for (k = 0; k < assignedSlots.length; k++) {
+        taken[assignedSlots[k].seg + ":" + assignedSlots[k].slot] = true;
+      }
+      total += t.weight;
+    }
+  }
+  return total;
+}
+
+function whyText(scn, base, clo) {
+  var generic = "The solver searched every published itinerary assignment for this closure and stored the best result: most served weight, then least delay.";
+  if (!scn || !base || !clo) return generic;
+  var baseWeight = 0;
+  var cloWeight = 0;
+  var i;
+  for (i = 0; i < base.choices.length; i++) {
+    if (base.choices[i] !== -1) baseWeight += scn.trains[i].weight;
+  }
+  for (i = 0; i < clo.choices.length; i++) {
+    if (clo.choices[i] !== -1) cloWeight += scn.trains[i].weight;
+  }
+  var sig = scn.name + "|" + baseWeight + "|" + base.totalDelay + "|" +
+            cloWeight + "|" + clo.totalDelay + "|" + clo.segment + "|" +
+            clo.from + "|" + clo.to;
+  var map = {
+    "Morning Junction|125|0|107|4|0|3|4": "Closing North Bridge 09:00-11:00 blocks IC 305 and RE 204. The solver shifts IC 305 and IC 507 later and cancels RE 204 - keeping it would force out a heavier train.",
+    "Single Track|42|0|30|1|0|1|1": "First-fit dispatch scores 40 on the baseline; the exhaustive search scores 42 by cancelling Local A to protect Express B and Local C.",
+    "Late Service|60|1|60|3|0|2|2": "Equal weights, so delay decides: the solver absorbs the closure as 2 extra slots of delay and cancels nobody."
+  };
+  return map[sig] || generic;
+}
+
+  // ---------- state ----------
+  var state = {
+    scenarios: [],   // {id, name, segA, segB, owner, trains:[], runs:[]}
+    activeId: null
+  };
+
+  // ---------- parsing ----------
+  function parseBoard(text){
+    var scenarios = [];
+    var byId = {};
+    var lines = String(text).split(/\r?\n/);
+    for(var i=0;i<lines.length;i++){
+      var line = lines[i].trim();
+      if(!line) continue;
+      var p = line.split("|");
+      var kind = p[0];
+      if(kind === "S" && p.length >= 6){
+        var sc = {
+          id: p[1], name: p[2], segA: p[3], segB: p[4], owner: p[5],
+          trains: [], runs: []
+        };
+        scenarios.push(sc); byId[sc.id] = sc;
+      } else if(kind === "T" && p.length >= 8){
+        var scn = byId[p[1]];
+        if(!scn) continue;
+        var itins = [p[6], p[7], p[8] !== undefined ? p[8] : "-"];
+        scn.trains.push({
+          scenarioId: p[1],
+          trainIndex: parseInt(p[2],10),
+          label: p[3],
+          weight: parseInt(p[4],10) || 0,
+          preferredStart: parseInt(p[5],10) || 0,
+          itins: itins
+        });
+      } else if(kind === "R" && p.length >= 11){
+        var scn2 = byId[p[2]];
+        if(!scn2) continue;
+        var choices = p[10] === "-" ? [] : p[10].split(",").map(function(x){ return parseInt(x,10); });
+        scn2.runs.push({
+          runId: p[1],
+          scenarioId: p[2],
+          kind: p[3],
+          segment: parseInt(p[4],10),
+          from: parseInt(p[5],10),
+          to: parseInt(p[6],10),
+          servedWeight: parseInt(p[7],10),
+          totalDelay: parseInt(p[8],10),
+          evaluated: parseInt(p[9],10),
+          choices: choices
+        });
+      }
+    }
+    return scenarios;
+  }
+
+  // ---------- helpers ----------
+  function esc(s){
+    return String(s)
+      .replace(/&/g,"&amp;")
+      .replace(/</g,"&lt;")
+      .replace(/>/g,"&gt;")
+      .replace(/"/g,"&quot;")
+      .replace(/'/g,"&#39;");
+  }
+
+  function latestRun(scn, kind){
+    for(var i=scn.runs.length-1;i>=0;i--){
+      if(scn.runs[i].kind === kind) return scn.runs[i];
+    }
+    return null;
+  }
+
+  function parseItin(itin){
+    if(!itin || itin === "-") return null;
+    var parts = itin.split(",");
+    var out = [];
+    for(var i=0;i<parts.length;i++){
+      var kv = parts[i].split(":");
+      if(kv.length !== 2) return null;
+      var seg = parseInt(kv[0],10), slot = parseInt(kv[1],10);
+      if(isNaN(seg) || isNaN(slot)) return null;
+      out.push({seg:seg, slot:slot});
+    }
+    return out;
+  }
+
+  function slotLabel(s){ // s = 0..11 -> 06..17
+    var h = 6 + s;
+    return (h<10?"0":"") + h;
+  }
+
+  function closureFor(scn){
+    var run = latestRun(scn, "closure");
+    if(!run || run.segment < 0) return null;
+    return {seg:run.segment, from:run.from, to:run.to};
+  }
+
+  function isClosed(closure, seg, slot){
+    if(!closure) return false;
+    if(closure.seg !== seg) return false;
+    return slot >= closure.from && slot <= closure.to;
+  }
+
+  // Build per (segment, slot) train label map from a set of trains + choices
+  // choices: array indexed by trainIndex -> itin index, -1 = cancelled
+  // Returns map key "seg|slot" -> label
+  function buildOccupancy(trains, choices){
+    var occ = {};
+    for(var t=0;t<trains.length;t++){
+      var tr = trains[t];
+      var ci = choices[t];
+      if(ci === undefined || ci === null || ci < 0) continue;
+      var itin = tr.itins[ci];
+      var parsed = parseItin(itin);
+      if(!parsed) continue;
+      for(var k=0;k<parsed.length;k++){
+        var key = parsed[k].seg + "|" + parsed[k].slot;
+        occ[key] = tr.label;
+      }
+    }
+    return occ;
+  }
+
+  function cancelledList(trains, choices){
+    var out = [];
+    for(var t=0;t<trains.length;t++){
+      if(choices[t] === -1) out.push(trains[t].label);
+    }
+    return out;
+  }
+
+  // ---------- rendering ----------
+  function renderScenarios(){
+    var host = document.getElementById("scenarios");
+    var html = "";
+    for(var i=0;i<state.scenarios.length;i++){
+      var sc = state.scenarios[i];
+      var cls = "scen-btn" + (sc.id === state.activeId ? " active" : "");
+      html += '<button type="button" class="' + cls + '" data-scen="' + esc(sc.id) + '">' + esc(sc.name) + '</button>';
+    }
+    host.innerHTML = html;
+    var btns = host.querySelectorAll(".scen-btn");
+    for(var b=0;b<btns.length;b++){
+      btns[b].addEventListener("click", function(){
+        state.activeId = this.getAttribute("data-scen");
+        renderAll();
+      });
+    }
+  }
+
+  function renderHeroNums(scn){
+    var base = latestRun(scn, "baseline");
+    var clo = latestRun(scn, "closure");
+    var host = document.getElementById("heroNums");
+
+    var trainsBefore = scn.trains.length;
+    var trainsAfter = clo ? (scn.trains.length - cancelledList(scn.trains, clo.choices).length) : scn.trains.length;
+    var wBefore = base ? base.servedWeight : 0;
+    var wAfter = clo ? clo.servedWeight : 0;
+    var dBefore = base ? base.totalDelay : 0;
+    var dAfter = clo ? clo.totalDelay : 0;
+
+    function panel(n, cap, afterIsBetter){
+      return '<div class="num-panel">' +
+        '<div class="big"><span>' + esc(n[0]) + '</span>' +
+        '<span class="arrow">→</span>' +
+        '<span class="after">' + esc(n[1]) + '</span></div>' +
+        '<div class="cap">' + esc(cap) + '</div>' +
+        '</div>';
+    }
+
+    host.innerHTML =
+      panel([trainsBefore, trainsAfter], "Trains running") +
+      panel([wBefore, wAfter], "Weighted service") +
+      panel([dBefore, dAfter], "Total delay (slots)");
+  }
+
+  function buildGridHTML(scn, run, isClosure){
+    var closure = isClosure ? closureFor(scn) : null;
+    var choices = run ? run.choices : scn.trains.map(function(){ return 0; });
+    var occ = run ? buildOccupancy(scn.trains, choices) : {};
+    var segNames = [scn.segA, scn.segB];
+
+    var cols = "auto repeat(" + SLOTS + ", minmax(0,1fr))";
+    var html = '<div class="grid-scroll"><div class="occ-grid" style="grid-template-columns:' + cols + '">';
+
+    // header row
+    html += '<div></div>';
+    for(var s=0;s<SLOTS;s++){
+      html += '<div class="colhead">' + slotLabel(s) + '</div>';
+    }
+    // rows
+    for(var seg=0; seg<2; seg++){
+      html += '<div class="rowhead">' + esc(segNames[seg]) + '</div>';
+      for(var sl=0; sl<SLOTS; sl++){
+        var key = seg + "|" + sl;
+        var label = occ[key];
+        var closed = isClosed(closure, seg, sl);
+        if(label){
+          html += '<div class="cell train">' + esc(label).replace(' ', '<br>') + '</div>';
+        } else if(closed){
+          html += '<div class="cell closed" title="closed">✕</div>';
+        } else {
+          html += '<div class="cell empty"></div>';
+        }
+      }
+    }
+    html += '</div></div>';
+    return html;
+  }
+
+  function renderGrids(scn){
+    var base = latestRun(scn, "baseline");
+    var clo = latestRun(scn, "closure");
+    var host = document.getElementById("grids");
+
+    var closureLabel = closureCaption(scn, clo);
+
+    var baseHTML = buildGridHTML(scn, base, false);
+    var cloHTML = buildGridHTML(scn, clo, true);
+
+    var baseChoices = base ? base.choices : [];
+    var cloChoices = clo ? clo.choices : [];
+    var baseCancelled = cancelledList(scn.trains, baseChoices);
+    var cloCancelled = cancelledList(scn.trains, cloChoices);
+
+    function cancelledLine(list){
+      if(list.length === 0) return '<span class="cancelled none">Cancelled: none</span>';
+      return '<span class="cancelled">Cancelled: ' + esc(list.join(", ")) + '</span>';
+    }
+
+    function metaLine(run, cancelled){
+      if(!run) return '';
+      return 'Served weight ' + esc(run.servedWeight) + ' · delay ' + esc(run.totalDelay) +
+             ' · branch-and-bound search stored on-chain';
+    }
+
+    var baseCancelledList = cancelledList(scn.trains, baseChoices);
+    var cloCancelledList = cancelledList(scn.trains, cloChoices);
+
+    host.innerHTML =
+      '<div class="grid-card">' +
+        '<h3>Baseline</h3>' +
+        '<p class="grid-sub">All published itineraries, no closure</p>' +
+        baseHTML +
+        '<div class="grid-meta">' +
+          cancelledLine(baseCancelledList) +
+        '</div>' +
+        '<div class="grid-meta"><span class="meta-line">' + metaLine(base) + '</span></div>' +
+      '</div>' +
+      '<div class="grid-card">' +
+        '<h3>After closure</h3>' +
+        '<p class="grid-sub">' + esc(closureLabel) + '</p>' +
+        cloHTML +
+        '<div class="grid-meta">' +
+          cancelledLine(cloCancelledList) +
+        '</div>' +
+        '<div class="grid-meta"><span class="meta-line">' + metaLine(clo) + '</span></div>' +
+      '</div>';
+  }
+
+  function renderWhy(scn){
+    var host = document.getElementById("why");
+    var base = latestRun(scn, "baseline");
+    var clo = latestRun(scn, "closure");
+    var text = whyText(scn, base, clo);
+    var ffBase = firstFitWeight(scn, null);
+    var ffClo = clo ? firstFitWeight(scn, clo) : null;
+    var compare = "";
+    if(base && clo){
+      compare = '<p class="objective">Same closure, first-fit dispatch scores ' + esc(ffClo) +
+        ' served weight; the exhaustive search scores ' + esc(clo.servedWeight) +
+        '. Baseline first-fit ' + esc(ffBase) + ' vs search ' + esc(base.servedWeight) + '.</p>';
+    }
+    host.innerHTML =
+      '<h2>Why this result</h2>' +
+      '<p>' + esc(text) + '</p>' +
+      '<ul class="changes">' + changeListHTML(scn, base, clo) + '</ul>' +
+      compare +
+      '<p class="objective">Objective: maximize served weight, then minimize total delay. Best among published itineraries.</p>';
+  }
+
+  function renderCmds(scn){
+    var pkg = "gno.land/r/g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0/lasttrain/v2";
+    var trainsStr = scn.trains.map(function(tr){
+      var parts = [tr.label, tr.weight, tr.preferredStart];
+      tr.itins.forEach(function(it){ if(it && it !== "-") parts.push(it); });
+      return parts.join("|");
+    }).join(";");
+    var clo = latestRun(scn, "closure");
+    var seg = clo ? clo.segment : 0, from = clo ? clo.from : 0, to = clo ? clo.to : 0;
+    var common = "  -gas-fee 60000ugnot -gas-wanted 45000000 \\\n" +
+      "  -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \\\n" +
+      "  -broadcast \"$KEY\"\n";
+    var cmds =
+      "KEY=your-key-name  # your faucet-funded Onyx key\n\n" +
+      "# 1. Create the scenario; note the ID it returns\n" +
+      "gnokey maketx call -pkgpath " + pkg + " \\\n" +
+      "  -func CreateScenario \\\n" +
+      "  -args '" + scn.name + "' -args '" + scn.segA + "' -args '" + scn.segB + "' \\\n" +
+      "  -args '" + trainsStr + "' \\\n" + common + "\n" +
+      "ID=1  # replace with the ID returned above\n\n" +
+      "# 2. Compute the baseline timetable\n" +
+      "gnokey maketx call -pkgpath " + pkg + " \\\n" +
+      "  -func RunBaseline -args \"$ID\" \\\n" + common + "\n" +
+      "# 3. Close segment " + seg + ", slots " + from + ".." + to + ", and re-plan\n" +
+      "gnokey maketx call -pkgpath " + pkg + " \\\n" +
+      "  -func ApplyClosure -args \"$ID\" -args '" + seg + "' -args '" + from + "' -args '" + to + "' \\\n" + common;
+    document.getElementById("cmds").textContent = cmds;
+  }
+
+  function renderAll(){
+    var scn = null;
+    for(var i=0;i<state.scenarios.length;i++){
+      if(state.scenarios[i].id === state.activeId){ scn = state.scenarios[i]; break; }
+    }
+    if(!scn) return;
+    renderScenarios();
+    renderHeroNums(scn);
+    renderGrids(scn);
+    renderWhy(scn);
+    renderCmds(scn);
+  }
+
+  // ---------- live fetch ----------
+  function tryLive(){
+    var path = "gno.land/r/g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0/lasttrain/v2:data";
+    var payload = {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "abci_query",
+      params: {
+        path: "vm/qrender",
+        data: btoa(path)
+      }
+    };
+
+    var done = false;
+    var timer = setTimeout(function(){
+      if(done) return;
+      done = true;
+      // keep snapshot
+    }, 8000);
+
+    fetch("https://rpc.onyx.testnets.gno.land:443", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    }).then(function(res){
+      if(!res.ok) throw new Error("http " + res.status);
+      return res.json();
+    }).then(function(json){
+      if(done) return;
+      if(json && json.error) throw new Error("rpc error");
+      var resp = json && json.result && json.result.response;
+      if(!resp) throw new Error("no response");
+      var b64 = null;
+      if(resp.ResponseBase && resp.ResponseBase.Data !== undefined && resp.ResponseBase.Data !== null){
+        b64 = resp.ResponseBase.Data;
+      } else if(resp.Data !== undefined && resp.Data !== null){
+        b64 = resp.Data;
+      } else if(resp.Value !== undefined && resp.Value !== null){
+        b64 = resp.Value;
+      }
+      if(!b64) throw new Error("no data");
+      var text = "";
+      try {
+        var bin = atob(b64);
+        var bytes = new Uint8Array(bin.length);
+        for(var i=0;i<bin.length;i++){ bytes[i] = bin.charCodeAt(i); }
+        text = new TextDecoder("utf-8").decode(bytes);
+      } catch(e){
+        throw new Error("decode");
+      }
+      // sanity: must contain S| lines
+      var hasS = false;
+      var ls = text.split(/\r?\n/);
+      for(var j=0;j<ls.length;j++){
+        if(ls[j].indexOf("S|") === 0){ hasS = true; break; }
+      }
+      if(!hasS) throw new Error("not board data");
+
+      done = true;
+      clearTimeout(timer);
+
+      var parsed = parseBoard(text);
+      var valid = parsed.filter(function(s){
+        return s.trains.length && latestRun(s, "baseline") && latestRun(s, "closure");
+      });
+      if(!valid.length) throw new Error("no complete scenario");
+
+      state.scenarios = valid;
+      // keep active if present, else first
+      var keep = null;
+      for(var k=0;k<valid.length;k++){
+        if(valid[k].id === state.activeId){ keep = valid[k].id; break; }
+      }
+      state.activeId = keep || valid[0].id;
+      renderAll();
+
+      var pill = document.getElementById("statusPill");
+      pill.textContent = "Live from Onyx";
+      pill.classList.add("live");
+    }).catch(function(){
+      if(done) return;
+      done = true;
+      clearTimeout(timer);
+      // snapshot stays, pill stays as snapshot
+    });
+  }
+
+  // ---------- init ----------
+  function init(){
+    var parsed = parseBoard(SNAPSHOT);
+    state.scenarios = parsed;
+    state.activeId = parsed.length ? parsed[0].id : null;
+    renderAll();
+
+    // copy button
+    var btn = document.getElementById("copyBtn");
+    btn.addEventListener("click", function(){
+      var text = document.getElementById("cmds").textContent;
+      function ok(){
+        btn.textContent = "Copied";
+        btn.classList.add("ok");
+        setTimeout(function(){
+          btn.textContent = "Copy commands";
+          btn.classList.remove("ok");
+        }, 1600);
+      }
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(ok, function(){
+          fallbackCopy(text, ok);
+        });
+      } else {
+        fallbackCopy(text, ok);
+      }
+    });
+    function fallbackCopy(text, cb){
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); cb(); } catch(e){}
+      document.body.removeChild(ta);
+    }
+
+    // try live after first paint
+    setTimeout(tryLive, 0);
+  }
+
+  if(document.readyState === "loading"){
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
