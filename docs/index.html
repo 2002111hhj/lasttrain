@@ -147,7 +147,7 @@
     <div class="wordmark">Last Train</div>
     <div class="topright">
       <span class="pill" id="statusPill">Snapshot · 2026-12-12</span>
-      <a class="toplink" href="https://onyx.testnets.gno.land/r/g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0/lasttrain/v2/v2" target="_blank" rel="noopener">Realm on Onyx</a>
+      <a class="toplink" href="https://onyx.testnets.gno.land/r/g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0/lasttrain/v2" target="_blank" rel="noopener">Realm on Onyx</a>
     </div>
   </div>
 </div>
@@ -173,7 +173,7 @@
     <p>Best among the published itineraries — not a full network optimizer. Scenarios are fictional dispatch exercises; every result above is a real Onyx testnet transaction.</p>
     <div class="flinks">
       <a href="https://github.com/2002111hhj/lasttrain" target="_blank" rel="noopener">GitHub repo</a>
-      <a href="https://onyx.testnets.gno.land/r/g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0/lasttrain/v2/v2" target="_blank" rel="noopener">Realm board</a>
+      <a href="https://onyx.testnets.gno.land/r/g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0/lasttrain/v2" target="_blank" rel="noopener">Realm board</a>
     </div>
   </footer>
 </div>
@@ -203,7 +203,15 @@
     "T|3|1|T 22|20|2|0:2,1:3|0:3,1:4|-",
     "T|3|2|T 23|20|5|0:5,1:6|0:6,1:7|-",
     "R|5|3|baseline|-1|-1|-1|60|1|3|0,1,0",
-    "R|6|3|closure|0|2|2|60|3|3|1,1,0"
+    "R|6|3|closure|0|2|2|60|3|3|1,1,0",
+    "S|5|Harbor Peak|Ferry Link|City Loop|g1j4nfar6caugqaf7jw3zcewpytkj0rghsu07vv0",
+    "T|5|0|IC 720|34|1|0:1,1:2|0:2,1:3|-",
+    "T|5|1|RE 815|17|3|1:3,0:4|1:5,0:6|1:7,0:8",
+    "T|5|2|IC 902|28|3|0:3,1:4|0:5,1:6|0:6,1:7",
+    "T|5|3|RB 640|14|5|0:5,1:6|0:7,1:8|-",
+    "T|5|4|RE 733|20|7|1:7,0:8|1:9,0:10|-",
+    "R|8|5|baseline|-1|-1|-1|113|0|3|0,0,0,0,0",
+    "R|9|5|closure|0|3|5|96|7|7|0,-1,2,1,1"
   ].join("\n");
 
 
@@ -304,6 +312,7 @@ function whyText(scn, base, clo) {
   var map = {
     "Morning Junction|125|0|107|4|0|3|4": "Closing North Bridge 09:00-11:00 blocks IC 305 and RE 204. The solver shifts IC 305 and IC 507 later and cancels RE 204 - keeping it would force out a heavier train.",
     "Single Track|42|0|30|1|0|1|1": "First-fit dispatch scores 40 on the baseline; the exhaustive search scores 42 by cancelling Local A to protect Express B and Local C.",
+    "Harbor Peak|113|0|96|7|0|3|5": "Closing Ferry Link 09:00-12:00 traps RE 815 and IC 902. First-fit dispatch keeps RE 815 and loses the heavier IC 902 (85); the search cancels RE 815, shifts IC 902, RB 640 and RE 733 later, and scores 96.",
     "Late Service|60|1|60|3|0|2|2": "Equal weights, so delay decides: the solver absorbs the closure as 2 extra slots of delay and cancels nobody."
   };
   return map[sig] || generic;
